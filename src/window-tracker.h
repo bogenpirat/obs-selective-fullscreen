@@ -49,7 +49,7 @@ struct MonitorInfo {
 
 class WindowTracker {
 public:
-	void set_filter(std::vector<FilterRule> rules, bool match_full_path);
+	void set_filter(std::vector<FilterRule> rules, bool match_full_path, bool include_tool_windows);
 
 	/* Matching top-level windows in bottom-to-top z-order. Windows that are
 	 * minimized/cloaked or off-monitor are included (so captures survive)
@@ -70,6 +70,7 @@ private:
 
 	std::vector<FilterRule> rules_;
 	bool match_full_path_ = false;
+	bool include_tool_windows_ = false;
 	std::unordered_map<DWORD, PidCacheEntry> pid_cache_;
 };
 
@@ -81,4 +82,4 @@ bool find_monitor_by_id(const std::wstring &id, MonitorInfo &out);
 
 /* Lower-case executable base names of processes that currently own visible
  * top-level windows; feeds the "add running application" combo box. */
-std::vector<std::wstring> enumerate_window_executables();
+std::vector<std::wstring> enumerate_window_executables(bool include_tool_windows = false);
