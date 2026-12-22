@@ -59,7 +59,7 @@ bool query_process_image(DWORD pid, std::wstring &path)
 }
 
 /* Top-level windows that could belong to an application the user selected. */
-bool window_is_candidate(HWND hwnd)
+bool window_is_candidate(HWND hwnd, bool include_tool_windows = false)
 {
 	if (!IsWindowVisible(hwnd))
 		return false;
@@ -68,9 +68,11 @@ bool window_is_candidate(HWND hwnd)
 	if (style & WS_CHILD)
 		return false;
 
-	const LONG_PTR ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-	if (ex_style & WS_EX_TOOLWINDOW)
-		return false;
+	if (!include_tool_windows) {
+		const LONG_PTR ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+		if (ex_style & WS_EX_TOOLWINDOW)
+			return false;
+	}
 
 	RECT rect;
 	if (!GetWindowRect(hwnd, &rect) || rect.right <= rect.left || rect.bottom <= rect.top)
@@ -97,7 +99,7 @@ BOOL CALLBACK collect_windows(HWND hwnd, LPARAM param)
 
 } // namespace
 
-void WindowTracker::set_filter(std::vector<FilterRule> rules, bool match_full_path)
+void WindowTracker::set_filter(std::vector<FilterRule> rules, bool match_full_path, bool include_tool_windows)
 {
 	rules_.clear();
 	for (auto &rule : rules) {
@@ -107,6 +109,7 @@ void WindowTracker::set_filter(std::vector<FilterRule> rules, bool match_full_pa
 			rules_.push_back(std::move(rule));
 	}
 	match_full_path_ = match_full_path;
+	include_tool_windows_ = include_tool_windows;
 }
 
 const WindowTracker::PidCacheEntry *WindowTracker::executable_for_pid(DWORD pid)
@@ -188,7 +191,7 @@ std::vector<TrackedWindow> WindowTracker::scan(const RECT &monitor_rect)
 	EnumWindows(collect_windows, reinterpret_cast<LPARAM>(&hwnds));
 
 	for (HWND hwnd : hwnds) {
-		if (!window_is_candidate(hwnd))
+		if (!window_is_candidate(hwnd, include_tool_windows_))
 			continue;
 
 		DWORD pid = 0;
@@ -293,7 +296,7 @@ bool find_monitor_by_id(const std::wstring &id, MonitorInfo &out)
 	return true;
 }
 
-std::vector<std::wstring> enumerate_window_executables()
+std::vector<std::wstring> enumerate_window_executables(bool include_tool_windows)
 {
 	std::vector<HWND> hwnds;
 	hwnds.reserve(128);
@@ -301,7 +304,7 @@ std::vector<std::wstring> enumerate_window_executables()
 
 	std::vector<std::wstring> names;
 	for (HWND hwnd : hwnds) {
-		if (!window_is_candidate(hwnd) || window_cloaked(hwnd))
+		if (!window_is_candidate(hwnd, include_tool_windows) || window_cloaked(hwnd))
 			continue;
 
 		DWORD pid = 0;

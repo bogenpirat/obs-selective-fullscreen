@@ -73,6 +73,7 @@ struct SourceSettings {
 	std::wstring monitor_id;
 	std::vector<FilterRule> rules;
 	bool match_full_path = false;
+	bool include_tool_windows = false;
 	bool cursor = true;
 	bool pause_when_hidden = true;
 	/* Scaled-layout mode: report a smaller (canvas-sized) source and remap each
@@ -121,6 +122,7 @@ void pcc_update(void *data, obs_data_t *settings)
 	SourceSettings parsed;
 	parsed.monitor_id = utf8_to_wide(obs_data_get_string(settings, "monitor"));
 	parsed.match_full_path = obs_data_get_bool(settings, "match_full_path");
+	parsed.include_tool_windows = obs_data_get_bool(settings, "include_tool_windows");
 	parsed.cursor = obs_data_get_bool(settings, "cursor");
 	parsed.pause_when_hidden = obs_data_get_bool(settings, "pause_when_hidden");
 	parsed.scaled_layout = obs_data_get_bool(settings, "scaled_layout");
@@ -178,7 +180,7 @@ void pcc_tick(void *data, float seconds)
 	}
 
 	if (changed) {
-		s->tracker.set_filter(settings.rules, settings.match_full_path);
+		s->tracker.set_filter(settings.rules, settings.match_full_path, settings.include_tool_windows);
 		for (auto &entry : s->captures)
 			entry.second->set_cursor_enabled(settings.cursor);
 	}
@@ -466,6 +468,7 @@ void pcc_get_defaults(obs_data_t *settings)
 {
 	obs_data_set_default_bool(settings, "cursor", true);
 	obs_data_set_default_bool(settings, "match_full_path", false);
+	obs_data_set_default_bool(settings, "include_tool_windows", false);
 	obs_data_set_default_bool(settings, "pause_when_hidden", true);
 	obs_data_set_default_string(settings, "monitor", "");
 	obs_data_set_default_bool(settings, "scaled_layout", false);
@@ -533,16 +536,25 @@ obs_properties_t *pcc_get_properties(void *data)
 						 OBS_EDITABLE_LIST_TYPE_STRINGS, nullptr, nullptr);
 	obs_property_set_long_description(process_list, obs_module_text("ProcessList.Tooltip"));
 
+	bool include_tool_windows = false;
+	if (data) {
+		auto *s = static_cast<CompositeSource *>(data);
+		obs_data_t *settings = obs_source_get_settings(s->source);
+		include_tool_windows = obs_data_get_bool(settings, "include_tool_windows");
+		obs_data_release(settings);
+	}
+
 	obs_property_t *add_process = obs_properties_add_list(props, "add_process", obs_module_text("AddProcess"),
 							      OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
 	obs_property_list_add_string(add_process, obs_module_text("AddProcess.None"), "");
-	for (const std::wstring &exe : enumerate_window_executables()) {
+	for (const std::wstring &exe : enumerate_window_executables(include_tool_windows)) {
 		const std::string name = wide_to_utf8(exe);
 		obs_property_list_add_string(add_process, name.c_str(), name.c_str());
 	}
 	obs_property_set_modified_callback(add_process, add_process_modified);
 
 	obs_properties_add_bool(props, "match_full_path", obs_module_text("MatchFullPath"));
+	obs_properties_add_bool(props, "include_tool_windows", obs_module_text("IncludeToolWindows"));
 	obs_properties_add_bool(props, "cursor", obs_module_text("CaptureCursor"));
 	obs_properties_add_bool(props, "pause_when_hidden", obs_module_text("PauseWhenHidden"));
 
